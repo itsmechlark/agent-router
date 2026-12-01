@@ -9,12 +9,20 @@ export function isExactModelId(value) {
     !['inherit', 'sonnet', 'opus', 'haiku', 'fable'].includes(value.toLowerCase());
 }
 
+export function isAgentType(value) {
+  return typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_-]*$/.test(value) && value !== 'fork';
+}
+
 export function validatePolicy(value) {
   if (!value || value.version !== 1 || !value.roles || typeof value.roles !== 'object') {
     throw new Error('Routing policy must have version 1 and a roles object.');
   }
-  if (Object.keys(value).some(key => !['version', 'roles', 'teammate'].includes(key))) {
+  if (Object.keys(value).some(key => !['version', 'roles', 'teammate', 'subagents'].includes(key))) {
     throw new Error('Unknown routing policy field.');
+  }
+  if ('subagents' in value && (!Array.isArray(value.subagents) || !value.subagents.length ||
+      value.subagents.some(type => !isAgentType(type)))) {
+    throw new Error('The named subagents list needs one or more agent types.');
   }
   if ('teammate' in value) {
     const mate = value.teammate;
@@ -37,8 +45,7 @@ export function validatePolicy(value) {
     if ('effort' in entry && !EFFORTS.includes(entry.effort)) {
       throw new Error(`Role ${role} has an invalid effort; use one of ${EFFORTS.join(', ')}.`);
     }
-    if (!Array.isArray(entry.aliases) || entry.aliases.some(alias =>
-      typeof alias !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(alias) || alias === 'fork')) {
+    if (!Array.isArray(entry.aliases) || entry.aliases.some(alias => !isAgentType(alias))) {
       throw new Error(`Role ${role} has invalid aliases.`);
     }
     for (const alias of entry.aliases) {
@@ -76,6 +83,13 @@ export function routeAgent(policy, input) {
   // reached through a configured alias, while assigning the role's model.
   const selected = { role, type: keepsDefinition(type) ? type : `agent-router:${role}`, model: policy.roles[role].model };
   return policy.roles[role].effort === undefined ? selected : { ...selected, effort: policy.roles[role].effort };
+}
+
+// With agent teams on, Claude Code launches a named call as a teammate. A type
+// listed here is one-shot work that should keep its role's model and return a
+// result, so the guard keeps its named calls on the subagent path.
+export function staysSubagent(policy, type) {
+  return policy.subagents?.includes(type ?? 'general-purpose') ?? false;
 }
 
 // Teammates route by their agent type like subagents; the override then wins.

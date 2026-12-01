@@ -1,23 +1,20 @@
 import { createHash } from 'node:crypto';
-import { validatePolicy, isExactModelId, ROLES, EFFORTS } from './routing.js';
+import { validatePolicy, isExactModelId, isAgentType, ROLES, EFFORTS } from './routing.js';
 
 const aliases = {
   scout: ['scout', 'Explore'], reviewer: ['reviewer'],
   'security-reviewer': ['security-reviewer'], task: ['task', 'general-purpose', 'Plan'], sonic: ['sonic'],
 };
 
-const ALIAS_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
-
-// A role's `<role>_aliases` option lists the local agent types it also answers
-// to, comma-separated. Duplicates across roles are rejected by validatePolicy.
-function configuredAliases(options, role) {
-  const key = `${role.replaceAll('-', '_')}_aliases`;
+// An option listing agent types, comma-separated: a role's `<role>_aliases`
+// (duplicates across roles are rejected by validatePolicy) or `named_subagents`.
+function agentTypes(options, key) {
   const value = options[key];
   if (value === undefined || value === null || value === '') return [];
   if (typeof value !== 'string') throw new Error(`List ${key} as comma-separated agent types.`);
   const names = value.split(',').map(name => name.trim()).filter(Boolean);
   for (const name of names) {
-    if (!ALIAS_PATTERN.test(name) || name === 'fork') {
+    if (!isAgentType(name)) {
       throw new Error(`${key} holds an agent type Agent Router cannot route: ${JSON.stringify(name)}.`);
     }
   }
@@ -33,7 +30,7 @@ export function policyFromOptions(options = {}) {
   const roles = {};
   for (const role of ROLES) {
     const key = `${role.replaceAll('-', '_')}_model`;
-    roles[role] = { model: options[key], aliases: [...aliases[role], ...configuredAliases(options, role)] };
+    roles[role] = { model: options[key], aliases: [...aliases[role], ...agentTypes(options, `${role.replaceAll('-', '_')}_aliases`)] };
     const effortKey = `${role.replaceAll('-', '_')}_effort`;
     const effort = options[effortKey];
     if (effort === undefined || effort === '' || effort === 'default') continue;
@@ -53,6 +50,8 @@ export function policyFromOptions(options = {}) {
     teammate.effort = mateEffort;
   }
   if (Object.keys(teammate).length) policy.teammate = teammate;
+  const subagents = agentTypes(options, 'named_subagents');
+  if (subagents.length) policy.subagents = subagents;
   return validatePolicy(policy);
 }
 
@@ -64,5 +63,6 @@ export function policyDigest(policy) {
   });
   // The teammate override joins only when set, so earlier sessions keep theirs.
   if (policy.teammate) normalized.push(['teammate', policy.teammate.model ?? null, policy.teammate.effort ?? null]);
+  if (policy.subagents) normalized.push(['subagents', [...policy.subagents].sort()]);
   return createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
 }

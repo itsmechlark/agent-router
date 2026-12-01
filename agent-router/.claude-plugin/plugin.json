@@ -1,6 +1,6 @@
 {
   "name": "agent-router",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "license": "MIT",
   "description": "Choose a model and effort for five agent roles and for agent team teammates with /agent-models, and inspect routing and usage. Requires Claude Code Mod function hooks enabled.",
   "author": {
@@ -161,6 +161,12 @@
         "max"
       ],
       "default": "default",
+      "required": false
+    },
+    "named_subagents": {
+      "type": "string",
+      "title": "Named subagent types",
+      "description": "Agent types that stay subagents when called with a name while agent teams are on, comma-separated, such as slice-builder,reviewer. Use general-purpose for untyped calls. Each keeps its role's model and effort instead of becoming a teammate.",
       "required": false
     }
   }

@@ -1,5 +1,5 @@
 import type { AgentInfo, EngineInterface, On, PluginOptions, Timer } from 'claude-code';
-import { routeAgent, routeTeammate, validatePolicy, sameModel, isTruthy, isTeammate } from '../lib/routing.js';
+import { routeAgent, routeTeammate, staysSubagent, validatePolicy, sameModel, isTruthy, isTeammate } from '../lib/routing.js';
 import { createModelPicker, type ModelPickerHost } from './model-picker';
 import { createStatsPanel } from './stats-panel';
 import { agentBadge, sameSent, type Sent } from './agent-badge';
@@ -10,7 +10,7 @@ const MOVED_KEY = 'cache-moved';
 const HANDOVER = ['cache-intro', 'cache-ttl', 'cache-upkeep'];
 
 type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-type Policy = { version: number; roles: Record<string, { model: string; aliases: string[]; effort?: Effort }>; teammate?: { model?: string; effort?: Effort } };
+type Policy = { version: number; roles: Record<string, { model: string; aliases: string[]; effort?: Effort }>; teammate?: { model?: string; effort?: Effort }; subagents?: string[] };
 type Assignment = { model: string; effort?: Effort };
 type Route = Assignment & { role: string; type: string };
 type Snapshot = { active: true; policy: Policy; pendingConfiguration?: boolean; self?: Route; leadSessionId?: string; teammate?: { agentId: string; name?: string | null } } | { active: false; policy: null };
@@ -82,6 +82,9 @@ export function register(on: On, options: PluginOptions) {
     // Only a named, unisolated call from the lead's main loop can become a teammate.
     if (!teamsEnabled || !interactive || !call.name || e.agentId || snapshot.leadSessionId ||
         call.isolation || call.cwd || call.subagent_type === 'fork') return next(e);
+    // Claude Code runs a named call that carries a directory as a subagent, so
+    // the session's own directory keeps a listed type off the teammate path.
+    if (staysSubagent(snapshot.policy, call.subagent_type)) return next({ ...e, cwd: await $.session.cwd() } as typeof e);
     let route: Route;
     try {
       route = routeTeammate(snapshot.policy, { subagentType: call.subagent_type });

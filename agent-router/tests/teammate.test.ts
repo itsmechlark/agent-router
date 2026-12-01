@@ -134,6 +134,34 @@ test('named calls that run as subagents keep the subagent path', async ($, on) =
   expect(world.calls.filter(item => item.action === 'launch').every(item => item.input.subagent_type === 'Explore')).toBe(true);
 });
 
+test('a named call of a listed type stays a subagent in the session directory on its role model', async ($, on) => {
+  on('session.cwd', () => ({ value: '/work' }));
+  const world = await lead($, on, { active: true, policy: { ...withMate, subagents: ['Explore', 'general-purpose'] } });
+  for (const input of [{ name: 'probe', subagent_type: 'Explore' }, { name: 'helper' }]) {
+    expect((await $.tool.call(call(input))).deny).toBe(undefined);
+  }
+  const launches = world.calls.filter(item => item.action === 'launch');
+  expect(launches.map(item => [item.input.name, item.input.subagent_type, item.input.cwd]))
+    .toEqual([['probe', 'Explore', '/work'], ['helper', undefined, '/work']]);
+  expect(world.env.length).toBe(0);
+  expect(world.calls.some(item => item.action === 'route' && item.kind === 'teammate')).toBe(false);
+
+  await $.tool.call(call({ name: 'mate', subagent_type: 'reviewer' }));
+  const mate = world.calls.filter(item => item.action === 'launch').at(-1)!;
+  expect(mate.input.subagent_type).toBe('agent-router:reviewer');
+  expect('cwd' in mate.input).toBe(false);
+  expect(mate.model).toBe('vendor/mate-v1');
+});
+
+test('a listed type keeps a caller-supplied isolation or directory', async ($, on) => {
+  on('session.cwd', () => ({ value: '/work' }));
+  const world = await lead($, on, { active: true, policy: { ...policy, subagents: ['Explore'] } });
+  await $.tool.call(call({ name: 'isolated', subagent_type: 'Explore', isolation: 'worktree' }));
+  await $.tool.call(call({ name: 'elsewhere', subagent_type: 'Explore', cwd: '/other' }));
+  const launches = world.calls.filter(item => item.action === 'launch');
+  expect(launches.map(item => [item.input.isolation, item.input.cwd])).toEqual([['worktree', undefined], [undefined, '/other']]);
+});
+
 test('in-process teammate steps use the teammate model and effort while the lead keeps its own', async ($, on) => {
   echo(on);
   const world = await lead($, on, { active: true, policy: withMate });

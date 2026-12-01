@@ -2,6 +2,10 @@
 
 Each release explains what changed for you, in 120 words or less.
 
+## Agent Router 0.20.0
+
+- **Named agents can stay subagents.** With agent teams on, any Agent call with a `name` became a teammate: it ran on the teammate model instead of its role's, stayed alive after answering, and `Plan` was refused outright. So naming parallel builders or reviewers to tell them apart in the roster changed how they ran. The new `named_subagents` key lists agent types, such as `slice-builder,reviewer`, whose named calls stay subagents: Agent Router runs them in the session's directory, keeping their name and their role's model and effort. Unlisted types still launch as teammates.
+
 ## Agent Router 0.19.0
 
 - **Forks pass through without routing.** A fork spawn hit `routeAgent`, which threw "Agent Router cannot assign a model to a fork" and denied the spawn. Forks inherit the parent model by design, so routing has nothing to assign. The `agent.spawn` hook now passes forks straight to the engine, matching the `tool.call` bypass that was already in place.

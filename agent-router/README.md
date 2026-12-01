@@ -139,6 +139,16 @@ With `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, Claude launches a teammate when i
 
 `Plan` and unmapped agent types are refused as teammates. A named call that Claude Code runs as a subagent, such as one with `isolation` or `cwd`, keeps the subagent routing.
 
+### Keep named agents as subagents
+
+A name also labels an agent in the roster and lets the lead message it, which is useful for one-shot work too: several parallel builders, or one reviewer per slice. With agent teams on, that name turns each of them into a teammate, on the teammate model, kept alive after its answer. The `named_subagents` key lists the agent types whose named calls stay subagents. Agent Router adds the session's directory as `cwd` to such a call, so it runs as a subagent on its role's model and effort and keeps its name. Use `general-purpose` for calls that name no type:
+
+```json
+"named_subagents": "slice-builder,implementer,reviewer,bug-hunter,general-purpose"
+```
+
+A call that already sets `isolation` or `cwd` is left as it is. Unlisted types still launch as teammates, and the list joins the policy digest like the aliases.
+
 The optional **Teammates** entry in `/agent-models` sets `teammate_model` and `teammate_effort`. When set, they replace the role's model and effort for every teammate. Leave them on the default to use each role's model and effort. Teammates' prompt cache TTL and upkeep are [Keepalive](../keepalive/README.md) settings.
 
 Both display modes follow the lead session's pinned routing:
