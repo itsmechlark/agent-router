@@ -2,6 +2,10 @@
 
 Each release explains what changed for you, in 120 words or less.
 
+## Keepalive 0.4.10
+
+- **Long sessions no longer show "storage unavailable".** Once a session's cache history passed 4 MiB, Claude Code cut off the output Keepalive reads it through, so the bar could not load it, although every record was saved. The history is now read in pages.
+
 ## Agent Router 0.20.0
 
 - **Named agents can stay subagents.** With agent teams on, any Agent call with a `name` became a teammate: it ran on the teammate model instead of its role's, stayed alive after answering, and `Plan` was refused outright. So naming parallel builders or reviewers to tell them apart in the roster changed how they ran. The new `named_subagents` key lists agent types, such as `slice-builder,reviewer`, whose named calls stay subagents: Agent Router runs them in the session's directory, keeping their name and their role's model and effort. Unlisted types still launch as teammates.

@@ -7,6 +7,19 @@ import { checkVersion } from './updates.mjs';
 
 const ACTIONS = ['cache-sample', 'cache-snapshot', 'cache-reset', 'cache-enrich', 'cache-prices', 'identity', 'link', 'migrate', 'version'];
 
+// Claude Code keeps only the first 4 MiB of a command's output, so a long session's samples go out in pages.
+const PAGE_BYTES = 3 * 1024 * 1024;
+
+function snapshotPage(snapshot, offset) {
+  const samples = snapshot.samples.sort((a, b) => a.startedAt - b.startedAt);
+  let end = offset;
+  for (let bytes = 0; end < samples.length; end++) {
+    bytes += Buffer.byteLength(JSON.stringify(samples[end])) + 1;
+    if (bytes > PAGE_BYTES && end > offset) break;
+  }
+  return { ...snapshot, samples: samples.slice(offset, end), ...(end < samples.length ? { next: end } : {}) };
+}
+
 export async function handleRequest(input, env = process.env, context = {}, fetcher = fetch) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Expected a bridge JSON object.');
   if (!ACTIONS.includes(input.action)) throw new Error('Unknown Keepalive bridge action.');
@@ -27,7 +40,10 @@ export async function handleRequest(input, env = process.env, context = {}, fetc
     return { ...await migrateFromRouter(root, context.routerData), handover: await readHandover(context.routerData) };
   }
   if (input.action === 'link') return linkSession(root, input.lead_session_id, input.session_id, input.label);
-  if (input.action === 'cache-snapshot') return cacheSnapshot(root, input.session_id, context.routerData);
+  if (input.action === 'cache-snapshot') {
+    const snapshot = await cacheSnapshot(root, input.session_id, context.routerData);
+    return input.offset === undefined ? snapshot : snapshotPage(snapshot, input.offset);
+  }
   if (input.action === 'cache-sample') return recordCacheSample(root, input.session_id, input.sample, input.transcript_path);
   if (input.action === 'cache-enrich') return enrichCacheSamples(root, input.session_id, input.agent_id ?? null, input.transcript_path);
   return resetCache(root, input.session_id, input.agent_id ?? null, input.reset_at);

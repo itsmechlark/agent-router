@@ -207,6 +207,26 @@ test('cache bridge records new clear-session identities without depending on rou
   assert.equal((await cacheSnapshot(root, 'lead')).samples.length, 0);
 });
 
+test('a snapshot too large for one process output arrives in pages that each fit', async t => {
+  const root = await fixture(t);
+  const env = { CLAUDE_PLUGIN_DATA: root };
+  const padding = 'x'.repeat(1024 * 1024);
+  const turns = ['a', 'b', 'c', 'd', 'e'];
+  for (const [index, turnId] of turns.entries()) {
+    await writeRecord(recordPath(root, 'cache-samples', 'lead', turnId), sample({ turnId, startedAt: 1000 + index, padding }));
+  }
+  const seen = [];
+  let offset = 0;
+  while (offset !== undefined) {
+    const page = await handleRequest({ action: 'cache-snapshot', session_id: 'lead', offset }, env);
+    assert.ok(Buffer.byteLength(JSON.stringify(page)) < 4 * 1024 * 1024);
+    seen.push(...page.samples.map(s => s.turnId));
+    offset = page.next;
+  }
+  assert.deepEqual(seen, turns);
+  assert.equal((await handleRequest({ action: 'cache-snapshot', session_id: 'lead' }, env)).samples.length, 5);
+});
+
 test('hit-rate grades tighten with context size so uncached tokens stay within budget', () => {
   const at = (rate, context) => {
     const read = Math.round(context * rate);

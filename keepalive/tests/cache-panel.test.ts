@@ -1968,6 +1968,20 @@ test('opening the dashboard twice while it loads waits for the one load', async 
   expect(hits).toBe(1);
 });
 
+test('a paged cache snapshot is read to its last page', async ($, on) => {
+  response(on);
+  const { world } = await setup($, on);
+  await step($);
+  const offsets: unknown[] = [];
+  world.before['process.run'] = request => {
+    if (request.action !== 'cache-snapshot') return undefined;
+    offsets.push(request.offset);
+    return bridgeReply({ samples: [], resets: [], labels: [], ...(request.offset === 0 ? { next: 7 } : {}) });
+  };
+  expect((await dashboard($)).includes('Storage unavailable')).toBe(false);
+  expect(offsets).toEqual([0, 7]);
+});
+
 test('a theme or cache record that cannot be read leaves the last known observations on show', async ($, on) => {
   response(on);
   const { world } = await setup($, on);
