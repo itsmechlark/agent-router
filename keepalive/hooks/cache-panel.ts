@@ -367,6 +367,17 @@ export function createCachePanel() {
     return parts.filter(part => part.text).map(part => elements.Text({ ...(part.color ? { color: part.color } : {}), ...(part.dim ? { dimColor: true } : {}), children: [part.text] }));
   }
 
+  async function readSnapshot(current: Context) {
+    let offset = 0;
+    const snapshot = await send(current, { action: 'cache-snapshot', offset });
+    for (let page = snapshot; page.next > offset;) {
+      offset = page.next;
+      page = await send(current, { action: 'cache-snapshot', offset });
+      snapshot.samples = snapshot.samples.concat(page.samples);
+    }
+    return snapshot;
+  }
+
   async function refresh(): Promise<void> {
     const current = context;
     if (!current) return;
@@ -374,7 +385,7 @@ export function createCachePanel() {
     current.refresh = (async () => {
       try {
         const [snapshot, roster, now, theme] = await Promise.all([
-          send(current, { action: 'cache-snapshot' }), current.host.agent.list(), current.host.clock.now(),
+          readSnapshot(current), current.host.agent.list(), current.host.clock.now(),
           current.host.config.list().then(rows => rows.find(row => row.key === 'theme')?.value, () => undefined),
         ]);
         if (context !== current) return;
